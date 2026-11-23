@@ -38,6 +38,7 @@ router.get('/', (req, res) =>
         title: 'Entrar',
         status: req.query.status || null,
         motivo: req.query.motivo || null,
+        conta: req.query.conta || null,
         email:  req.query.email  || null,
         erro:   req.query.erro   || null,
     })

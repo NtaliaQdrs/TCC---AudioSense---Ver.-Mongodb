@@ -196,6 +196,8 @@ async function authenticateUser(req, res, user) {
     nome_usuario: user.nome_usuario,
     foto_perfil: user.foto_perfil || null
   };
+  req.session.metodoAutenticacao = 'oauth';
+  req.session.autenticadoEm = Date.now();
   return true;
 }
 

@@ -20,7 +20,7 @@ block content
         if topicos && topicos.length
           each topico in topicos
             - const fotoAutor = (topico.autor && topico.autor.foto_perfil) ? topico.autor.foto_perfil : '/images/foto-perfil-default.png'
-            - const nomeAutor = topico.autor ? topico.autor.nome_usuario : 'Usuário removido'
+            - const nomeAutor = topico.autor && topico.autor.nome_usuario ? topico.autor.nome_usuario : 'Usuário removido'
             - const dataFormatada = new Date(topico.data_postagem).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long' })
             - const totalComentarios = topico.comentarios ? topico.comentarios.length : 0
             article.post-card(data-data-postagem=topico.data_postagem data-curtidas=topico.curtidas)

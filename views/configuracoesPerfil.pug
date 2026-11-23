@@ -75,7 +75,7 @@ block content
                   i.bi.bi-trash(aria-hidden="true")
                 .item-text
                   h3 Excluir conta
-                  p Excluir permanentemente sua conta e todos os seus dados.
+                  p Encerrar sua conta e remover seus dados pessoais.
               i.bi.bi-chevron-right.chevron
 
     //- ═══════════════ MODAIS ═══════════════
@@ -132,10 +132,10 @@ block content
       .modal-box(role="dialog" aria-modal="true" aria-labelledby="modal-excluir-titulo" tabindex="-1")
         button.modal-close(type="button" data-fechar aria-label="Fechar") ×
         h2#modal-excluir-titulo Excluir conta
-        p.modal-aviso Esta ação é permanente. Todos os seus dados serão apagados e não poderão ser recuperados.
+        p.modal-aviso Sua conta e seus dados pessoais serão removidos, e os arquivos de perfil serão apagados. Conteúdos publicados (como materiais, audiodescrições e comentários) serão mantidos sem identificação para preservar o histórico e as contribuições compartilhadas.
         form.modal-form(data-endpoint="/usuario/excluir-conta" data-redirecionar="/usuario" data-confirmar-texto="EXCLUIR")
-          label(for="input-senha-excluir") Confirme sua senha para excluir
-          input#input-senha-excluir(type="password" name="senha" required autocomplete="current-password")
+          label(for="input-senha-excluir") Confirme sua senha atual (ou entre novamente com seu provedor social)
+          input#input-senha-excluir(type="password" name="senha" autocomplete="current-password")
           label(for="input-confirmar-exclusao") Digite #[strong EXCLUIR] para confirmar
           input#input-confirmar-exclusao(type="text" name="confirmacao_texto" required autocomplete="off")
           .modal-feedback(role="alert")

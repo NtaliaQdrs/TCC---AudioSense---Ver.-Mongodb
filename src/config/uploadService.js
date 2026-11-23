@@ -76,3 +76,34 @@ export const deletarArquivo = async (subpasta, filename) => {
     Key: `${subpasta}/${filename}`,
   }));
 };
+
+export const deletarArquivoPorUrl = async (url) => {
+  if (!url || !R2_PUBLIC_URL) return false;
+
+  let publicUrl;
+  let fileUrl;
+  try {
+    publicUrl = new URL(R2_PUBLIC_URL);
+    fileUrl = new URL(url);
+  } catch {
+    return false;
+  }
+  const prefixo = `${publicUrl.pathname.replace(/\/+$/, '')}/`;
+
+  if (fileUrl.origin !== publicUrl.origin || !fileUrl.pathname.startsWith(prefixo)) {
+    return false;
+  }
+
+  if (!STORAGE_CONFIGURED) {
+    throw new Error('O armazenamento de arquivos não está configurado.');
+  }
+
+  const key = decodeURIComponent(fileUrl.pathname.slice(prefixo.length));
+  if (!key) return false;
+
+  await r2Client.send(new DeleteObjectCommand({
+    Bucket: R2_BUCKET,
+    Key: key,
+  }));
+  return true;
+};

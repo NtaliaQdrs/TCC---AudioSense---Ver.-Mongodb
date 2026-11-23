@@ -1,4 +1,5 @@
 import db from '../models/index.js';
+import { deletarArquivo } from '../config/uploadService.js';
 
 // INSERIR AUDIODESCRIÇÃO
 export const inserirAudiodescricao = async (req, res) => {
@@ -8,6 +9,15 @@ export const inserirAudiodescricao = async (req, res) => {
     valores: req.body,
     erro: mensagem
   });
+
+  const removerArquivoEnviado = async () => {
+    if (!req.file?.key) return;
+    try {
+      await deletarArquivo('midias', req.file.key.split('/').pop());
+    } catch (err) {
+      console.error('Erro ao limpar arquivo de audiodescrição não utilizado:', err);
+    }
+  };
 
   try {
     const { titulo, descricao, roteiro, tipo_midia } = req.body;
@@ -20,8 +30,21 @@ export const inserirAudiodescricao = async (req, res) => {
         : res.status(400).json({ erro: 'Confira os campos obrigatórios e os limites de caracteres.' });
     }
 
+    const tiposPermitidos = tipo_midia === 'imagem'
+      ? ['image/jpeg', 'image/png', 'image/webp']
+      : ['video/mp4', 'video/webm'];
+    if (!req.file || !tiposPermitidos.includes(req.file.mimetype)) {
+      await removerArquivoEnviado();
+      return req.accepts('html')
+        ? renderErro(400, tipo_midia === 'imagem'
+          ? 'Selecione uma imagem JPEG, PNG ou WebP.'
+          : 'Selecione um vídeo MP4 ou WebM.')
+        : res.status(400).json({ erro: 'Selecione um arquivo compatível com o tipo de mídia.' });
+    }
+
     const discente = await db.UsuarioDiscente.findOne({ where: { usuario_id: usuarioId } });
     if (!discente) {
+      await removerArquivoEnviado();
       return res.status(403).json({ erro: 'Apenas discentes podem inserir audiodescrições.' });
     }
 
@@ -38,6 +61,7 @@ export const inserirAudiodescricao = async (req, res) => {
 
     return res.redirect('/audiodescricao?sucesso=1');
   } catch (err) {
+    await removerArquivoEnviado();
     console.error('Erro ao inserir audiodescrição:', err);
     return req.accepts('html')
       ? renderErro(500, 'Não foi possível enviar a audiodescrição agora. Seus textos foram preservados; tente novamente mais tarde.')

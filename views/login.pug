@@ -26,6 +26,11 @@ html(lang="pt-br")
           i.bi.bi-x-circle-fill(aria-hidden="true")
           | Email ou senha incorretos. Tente novamente.
 
+      if conta === 'desativado'
+        .alert-rejeitado(role="alert") Esta conta foi excluída e não pode mais ser acessada.
+      if conta === 'banido'
+        .alert-rejeitado(role="alert") Esta conta está banida.
+
       if erro === 'email'
         .alert-rejeitado
           i.bi.bi-x-circle-fill(aria-hidden="true")

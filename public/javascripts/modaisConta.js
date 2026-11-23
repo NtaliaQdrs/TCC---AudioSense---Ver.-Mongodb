@@ -147,8 +147,6 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       const dados = Object.fromEntries(new FormData(form).entries());
-      // O texto de confirmação é só validação de UX — não precisa ir pro back-end
-      delete dados.confirmacao_texto;
 
       botaoSubmit.disabled = true;
       botaoSubmit.textContent = 'Enviando...';

@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import db from '../models/index.js';
 import crypto from 'crypto';
 import { enviarEmail } from '../config/email.js';
+import { deletarArquivoPorUrl } from '../config/uploadService.js';
 import { validarSenhaNova } from '../utils/senha.js';
 
 
@@ -65,6 +66,12 @@ export const login = async (req, res) => {
             return res.status(401).json({ erro: 'Email ou senha inválidos.' });
         }
 
+        if (usuario.status_conta !== 'ativo') {
+            const conta = usuario.status_conta === 'banido' ? 'banido' : 'desativado';
+            if (req.accepts('html')) return res.redirect(`/usuario?conta=${conta}`);
+            return res.status(403).json({ erro: 'Esta conta está banida ou foi desativada.' });
+        }
+
         // Declara docente fora do if para usar depois
         let docente = null;
 
@@ -95,6 +102,8 @@ export const login = async (req, res) => {
             nome_usuario: usuario.nome_usuario,
             foto_perfil: usuario.foto_perfil || null
         };
+        req.session.metodoAutenticacao = 'senha';
+        req.session.autenticadoEm = Date.now();
 
         // Gera o token JWT
         const token = jwt.sign(
@@ -642,65 +651,93 @@ export const verMinhasAudiodescricoes = async (req, res) => {
     }
 };
 
-// EXCLUIR CONTA — hard delete definitivo, com limpeza de dependências
+// EXCLUIR CONTA — remove dados pessoais e mantém o conteúdo publicado anonimizado
 export const excluirConta = async (req, res) => {
-    const t = await db.sequelize.transaction();
+    let t;
     try {
         const usuarioId = req.usuario.id;
-        const { senha } = req.body;
+        const { senha, confirmacao_texto } = req.body;
 
-        if (!senha) {
-            await t.rollback();
-            return res.status(400).json({ sucesso: false, mensagem: 'Confirme sua senha para excluir a conta.' });
+        if (typeof confirmacao_texto !== 'string' || confirmacao_texto.trim() !== 'EXCLUIR') {
+            return res.status(400).json({ sucesso: false, mensagem: 'Digite exatamente EXCLUIR para confirmar.' });
         }
 
-        const usuario = await Usuario.findOne({ where: { id: usuarioId }, transaction: t });
+        t = await db.sequelize.transaction();
+        const usuario = await Usuario.findOne({
+            where: { id: usuarioId },
+            transaction: t,
+            lock: t.LOCK.UPDATE
+        });
         if (!usuario) {
             await t.rollback();
             return res.status(404).json({ sucesso: false, mensagem: 'Usuário não encontrado.' });
         }
 
-        const senhaCorreta = await bcrypt.compare(senha, usuario.senha);
-        if (!senhaCorreta) {
-            await t.rollback();
-            return res.status(401).json({ sucesso: false, mensagem: 'Senha incorreta.' });
+        if (typeof senha === 'string' && senha) {
+            const senhaCorreta = await bcrypt.compare(senha, usuario.senha);
+            if (!senhaCorreta) {
+                await t.rollback();
+                return res.status(401).json({ sucesso: false, mensagem: 'Senha incorreta.' });
+            }
+        } else {
+            const idadeAutenticacao = Date.now() - req.session?.autenticadoEm;
+            const autenticacaoSocialRecente = req.session?.metodoAutenticacao === 'oauth' &&
+                Number.isFinite(idadeAutenticacao) &&
+                idadeAutenticacao >= 0 &&
+                idadeAutenticacao <= 10 * 60 * 1000;
+            if (!autenticacaoSocialRecente) {
+                await t.rollback();
+                return res.status(401).json({
+                    sucesso: false,
+                    mensagem: 'Confirme sua senha ou entre novamente com seu provedor social e tente outra vez.'
+                });
+            }
         }
 
-        // Apaga dependências diretas antes do usuário, para não esbarrar em FK
-        const discente = await db.UsuarioDiscente.findOne({ where: { usuario_id: usuarioId }, transaction: t });
-        if (discente) {
-            await db.projetoAudiodescricao.destroy({ where: { discente_id: discente.id }, transaction: t });
-            await discente.destroy({ transaction: t });
+        const docente = await db.UsuarioDocente.findOne({
+            where: { usuario_id: usuarioId },
+            transaction: t
+        });
+
+        // Exclui apenas arquivos de perfil e comprovante, não a mídia publicada.
+        for (const url of [usuario.foto_perfil, docente?.comprovante_vinculo]) {
+            if (url) await deletarArquivoPorUrl(url);
         }
 
-        const docente = await db.UsuarioDocente.findOne({ where: { usuario_id: usuarioId }, transaction: t });
-        if (docente) {
-            await db.projetoAudiodescricao.destroy({ where: { docente_id: docente.id }, transaction: t });
-            await db.MaterialDidatico.destroy({ where: { docente_id: docente.id }, transaction: t });
-            await db.DocenteDisciplina.destroy({ where: { docente_id: docente.id }, transaction: t });
-            await docente.destroy({ transaction: t });
-        }
-
-        // Fórum: comentários e publicações feitas pelo usuário
-        const publicacoes = await db.Publicacao.findAll({ where: { usuario_id: usuarioId }, transaction: t });
-        for (const pub of publicacoes) {
-            await db.Comentario.destroy({ where: { publicacao_id: pub.id }, transaction: t });
-        }
-        await db.Comentario.destroy({ where: { usuario_id: usuarioId }, transaction: t });
-        await db.Publicacao.destroy({ where: { usuario_id: usuarioId }, transaction: t });
-
+        await db.OAuthIdentity.destroy({ where: { usuario_id: usuarioId }, transaction: t });
+        await db.Notificacao.destroy({ where: { usuario_id: usuarioId }, transaction: t });
         await db.RedefinicaoSenha.destroy({ where: { usuario_id: usuarioId }, transaction: t });
 
-        // Por fim, apaga o usuário
-        await usuario.destroy({ transaction: t });
+        if (docente) {
+            docente.comprovante_vinculo = '';
+            docente.informacao_adicional = null;
+            docente.motivo_rejeicao = null;
+            await docente.save({ transaction: t });
+        }
+
+        usuario.nome_completo = 'Conta excluída';
+        usuario.nome_usuario = null;
+        usuario.email = `conta-excluida-${usuarioId}@invalid.local`;
+        usuario.senha = await bcrypt.hash(crypto.randomBytes(48).toString('hex'), 10);
+        usuario.biografia = null;
+        usuario.foto_perfil = null;
+        usuario.ultima_troca_nome = null;
+        usuario.status_conta = 'excluido';
+        usuario.motivo_status = 'Exclusão solicitada pelo próprio usuário';
+        await usuario.save({ transaction: t });
 
         await t.commit();
 
-        req.session.destroy(() => {
-            res.json({ sucesso: true, mensagem: 'Conta excluída permanentemente.' });
+        req.session.destroy((err) => {
+            if (err) console.error('Erro ao encerrar sessão após exclusão da conta:', err);
+            res.clearCookie('connect.sid');
+            res.json({
+                sucesso: true,
+                mensagem: 'Conta excluída. Seus dados pessoais foram removidos; conteúdos publicados foram mantidos sem identificação.'
+            });
         });
     } catch (err) {
-        await t.rollback();
+        if (t && !t.finished) await t.rollback();
         console.error('Erro ao excluir conta:', err);
         return res.status(500).json({ sucesso: false, mensagem: 'Erro interno no servidor.' });
     }
@@ -817,4 +854,3 @@ export const alterarSenha = async (req, res) => {
         return res.status(500).json({ sucesso: false, mensagem: 'Erro interno no servidor.' });
     }
 };
-

@@ -79,6 +79,9 @@ const adminUsuariosController = {
       const { id } = req.params;
       const usuario = await db.Usuario.findByPk(id);
       if (!usuario) return res.status(404).json({ erro: 'Usuário não encontrado.' });
+      if (usuario.motivo_status === 'Exclusão solicitada pelo próprio usuário') {
+        return res.status(409).json({ erro: 'Uma conta excluída pelo próprio usuário não pode ser reativada.' });
+      }
 
       usuario.status_conta = 'ativo';
       usuario.motivo_status = null;

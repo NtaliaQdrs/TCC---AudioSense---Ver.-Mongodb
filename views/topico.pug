@@ -15,7 +15,7 @@ block content
       article.post-card.post-card-full
         .post-user
           - const fotoAutor = (topico.autor && topico.autor.foto_perfil) ? topico.autor.foto_perfil : '/images/foto-perfil-default.png'
-          - const nomeAutor = topico.autor ? topico.autor.nome_usuario : 'Usuário removido'
+          - const nomeAutor = topico.autor && topico.autor.nome_usuario ? topico.autor.nome_usuario : 'Usuário removido'
           - const dataFormatada = new Date(topico.data_postagem).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long' })
           img.avatar(src=fotoAutor alt="Foto de perfil")
           .user-info
@@ -52,7 +52,7 @@ block content
         if comentarios && comentarios.length
           each comentario in comentarios
             - const fotoComentario = (comentario.autor && comentario.autor.foto_perfil) ? comentario.autor.foto_perfil : '/images/foto-perfil-default.png'
-            - const nomeComentario = comentario.autor ? comentario.autor.nome_usuario : 'Usuário removido'
+            - const nomeComentario = comentario.autor && comentario.autor.nome_usuario ? comentario.autor.nome_usuario : 'Usuário removido'
             - const dataComentario = new Date(comentario.data_comentario).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long' })
             article.comentario-card
               .comentario-user
@@ -75,7 +75,7 @@ block content
                 .respostas-lista
                   each resposta in comentario.respostas
                     - const fotoResposta = (resposta.autor && resposta.autor.foto_perfil) ? resposta.autor.foto_perfil : '/images/foto-perfil-default.png'
-                    - const nomeResposta = resposta.autor ? resposta.autor.nome_usuario : 'Usuário removido'
+                    - const nomeResposta = resposta.autor && resposta.autor.nome_usuario ? resposta.autor.nome_usuario : 'Usuário removido'
                     - const dataResposta = new Date(resposta.data_comentario).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long' })
                     article.comentario-card.comentario-resposta
                       .comentario-user

@@ -28,7 +28,7 @@ block content
             legend.form-group-label Tipo de mídia
             .tipo-midia-group
               label.tipo-midia-option
-                input(type="radio" name="tipo_midia" value="imagem" checked=(!valores || valores.tipo_midia === 'imagem'))
+                input(type="radio" name="tipo_midia" value="imagem" checked=(!valores || !valores.tipo_midia || valores.tipo_midia === 'imagem'))
                 span
                   span(aria-hidden="true") 
                   |  Imagem
@@ -41,7 +41,7 @@ block content
         .form-group
           label.form-group-label(for="midia") Upload de mídia (imagem ou vídeo)
           label.upload-area(for="midia")
-            input#midia.sr-only-file(type="file" name="midia" aria-describedby="upload-label")
+            input#midia.sr-only-file(type="file" name="midia" accept="image/jpeg,image/png,image/webp" required aria-describedby="upload-label")
             svg.upload-icon(viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg")
               rect(x="35" y="10" width="30" height="5" rx="2" fill="#582d86")
               rect(x="25" y="18" width="50" height="5" rx="2" fill="#582d86")
@@ -50,6 +50,7 @@ block content
             .upload-text
               p#upload-label(aria-live="polite") Faça upload ou solte a mídia aqui
               span.btn-upload Escolher arquivo
+          #preview-midia.preview-midia(hidden aria-live="polite")
           br
           p Lembrete: Caso a mídia seja do tipo VÍDEO e contenha falas, é necessário que o vídeo possua legendas para que a audiodescrição seja compreendida.
 
@@ -65,9 +66,68 @@ block content
     const radios = document.querySelectorAll('input[name="tipo_midia"]');
     const inputMidia = document.getElementById('midia');
     const uploadLabel = document.getElementById('upload-label');
+    const uploadArea = document.querySelector('.upload-area');
+    const preview = document.getElementById('preview-midia');
+    let previewUrl = null;
+
+    const tiposPermitidos = {
+      imagem: new Set(['image/jpeg', 'image/png', 'image/webp']),
+      video: new Set(['video/mp4', 'video/webm'])
+    };
+
+    const tiposPorExtensao = {
+      jpg: 'image/jpeg',
+      jpeg: 'image/jpeg',
+      png: 'image/png',
+      webp: 'image/webp',
+      mp4: 'video/mp4',
+      webm: 'video/webm'
+    };
+
+    function limparPreview() {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrl = null;
+      preview.replaceChildren();
+      preview.hidden = true;
+    }
+
+    function processarArquivo(file) {
+      if (!file) {
+        limparPreview();
+        return;
+      }
+
+      const extensao = file.name.split('.').pop().toLowerCase();
+      const tipoArquivo = file.type || tiposPorExtensao[extensao];
+      const tipoSelecionado = document.querySelector('input[name="tipo_midia"]:checked')?.value;
+      if (!tipoSelecionado || !tiposPermitidos[tipoSelecionado].has(tipoArquivo)) {
+        inputMidia.value = '';
+        limparPreview();
+        uploadLabel.textContent = tipoSelecionado === 'imagem'
+          ? 'Selecione uma imagem JPEG, PNG ou WebP.'
+          : 'Selecione um vídeo MP4 ou WebM.';
+        return;
+      }
+
+      limparPreview();
+      uploadLabel.textContent = 'Arquivo selecionado: ' + file.name;
+      previewUrl = URL.createObjectURL(file);
+
+      const media = document.createElement(tipoSelecionado === 'imagem' ? 'img' : 'video');
+      media.src = previewUrl;
+      media.alt = tipoSelecionado === 'imagem' ? 'Prévia da imagem selecionada: ' + file.name : '';
+      media.controls = tipoSelecionado === 'video';
+      media.className = 'preview-midia-media';
+
+      const nome = document.createElement('p');
+      nome.className = 'preview-midia-nome';
+      nome.textContent = file.name;
+      preview.append(media, nome);
+      preview.hidden = false;
+    }
 
     function atualizarUpload() {
-      const tipo = document.querySelector('input[name="tipo_midia"]:checked').value;
+      const tipo = document.querySelector('input[name="tipo_midia"]:checked')?.value || 'imagem';
       if (tipo === 'imagem') {
         inputMidia.accept = 'image/jpeg,image/png,image/webp';
         uploadLabel.textContent = 'Faça upload da imagem aqui';
@@ -75,8 +135,7 @@ block content
         inputMidia.accept = 'video/mp4,video/webm';
         uploadLabel.textContent = 'Faça upload do vídeo aqui';
       }
-      const preview = document.querySelector('.preview-midia');
-      if (preview) preview.remove();
+      limparPreview();
       inputMidia.value = '';
     }
 
@@ -84,27 +143,27 @@ block content
     atualizarUpload();
 
     inputMidia.addEventListener('change', function(e) {
-      const file = e.target.files[0];
+      processarArquivo(e.target.files[0]);
+    });
+
+    uploadArea.addEventListener('dragover', function(e) {
+      e.preventDefault();
+      uploadArea.classList.add('is-dragover');
+    });
+
+    uploadArea.addEventListener('dragleave', function(e) {
+      if (!uploadArea.contains(e.relatedTarget)) uploadArea.classList.remove('is-dragover');
+    });
+
+    uploadArea.addEventListener('drop', function(e) {
+      e.preventDefault();
+      uploadArea.classList.remove('is-dragover');
+
+      const file = e.dataTransfer.files[0];
       if (!file) return;
-      uploadLabel.textContent = 'Arquivo selecionado: ' + file.name;
 
-      const uploadArea = document.querySelector('.upload-area');
-      const previewAnterior = uploadArea.querySelector('.preview-midia');
-      if (previewAnterior) previewAnterior.remove();
-
-      const reader = new FileReader();
-      reader.onload = function(event) {
-        const preview = document.createElement('div');
-        preview.className = 'preview-midia';
-        preview.style.marginTop = '10px';
-
-        if (file.type.indexOf('image') === 0) {
-          preview.innerHTML = '<img src="' + event.target.result + '" alt="Prévia da imagem selecionada: ' + file.name + '" style="max-width: 100%; max-height: 250px; border-radius: 10px; object-fit: cover;"><p style="margin-top: 10px; color: #60a5fa; font-weight: 600;">' + file.name + '</p>';
-        } else if (file.type.indexOf('video') === 0) {
-          preview.innerHTML = '<video src="' + event.target.result + '" controls style="max-width: 100%; max-height: 250px; border-radius: 10px;"></video><p style="margin-top: 10px; color: #60a5fa; font-weight: 600;">' + file.name + '</p>';
-        }
-
-        uploadArea.appendChild(preview);
-      };
-      reader.readAsDataURL(file);
+      const transfer = new DataTransfer();
+      transfer.items.add(file);
+      inputMidia.files = transfer.files;
+      processarArquivo(file);
     });
